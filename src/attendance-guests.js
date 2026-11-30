@@ -3,7 +3,7 @@
   const attendanceStatuses = ["prezent", "absent", "\u00eenvoit", "accidentat"];
   const trainingModes = [
     ["grupa", "Grupa"],
-    ["mixt", "Mixt"],
+    ["mixt", "Antrenament separat / mai multe grupe"],
     ["individual", "Individual"]
   ];
 
@@ -126,7 +126,7 @@
     if (type === "Individual") return "Individual";
 
     const mixedGroups = trainingGroups(training, athletes);
-    return mixedGroups.length ? `Mixt - grupele ${mixedGroups.join(" + ")}` : "Mixt";
+    return mixedGroups.length ? `Antrenament separat — ${mixedGroups.join(" + ")}` : "Antrenament separat";
   }
 
   function findTraining(trainings, date, mode, group, athletes, editingTrainingId) {
@@ -664,8 +664,8 @@
               h(
                 "div",
                 { className: "attendance-v2-mixed-groups-copy" },
-                h("strong", null, "Ce grupe se antreneaza impreuna?"),
-                h("p", null, "Alege grupele participante. Poti salva mai multe antrenamente mixte distincte in aceeasi zi.")
+                h("strong", null, "Ce grupă sau grupe participă?"),
+                h("p", null, "Pentru al doilea antrenament din aceeași zi, alege din nou aceeași grupă. Poți alege și mai multe grupe împreună. Fiecare antrenament nou se salvează separat.")
               ),
               h(
                 "div",
@@ -673,12 +673,12 @@
                 h(
                   "div",
                   null,
-                  h("strong", null, selectedTraining ? "Editezi un antrenament mixt salvat" : "Antrenament mixt nou"),
+                  h("strong", null, selectedTraining ? "Editezi un antrenament existent" : "Antrenament nou — salvare separată"),
                   h(
                     "small",
                     null,
                     selectedTraining
-                      ? "Modificarile se aplica numai acestui antrenament."
+                      ? "Aici modifici prezența deja salvată. Pentru încă un antrenament în aceeași zi, apasă + Alt antrenament."
                       : "Aceasta prezenta se va salva separat de celelalte antrenamente ale zilei."
                   )
                 ),
@@ -686,7 +686,7 @@
                   h(
                     "button",
                     { type: "button", onClick: startNewMixedTraining },
-                    "+ Alt antrenament mixt"
+                    "+ Alt antrenament"
                   )
               ),
               h(
@@ -854,7 +854,7 @@
                   singleCorrection
                     ? "Deschide alta prezenta salvata."
                     : mode === "grupa"
-                    ? "Alege alta grupa sau foloseste antrenament mixt."
+                    ? "Alege altă grupă sau tipul Antrenament separat / mai multe grupe."
                     : mode === "mixt"
                       ? "Alege una sau mai multe grupe de mai sus. Poti adauga apoi si exceptii individuale."
                       : "Bifeaza sportivii si apasa Adauga selectatii."

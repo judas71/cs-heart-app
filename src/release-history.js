@@ -1,7 +1,12 @@
 (function () {
   const releases = [
     {
-      version:"20-11-26",date:"20 noiembrie 2026",current:true,
+      version:"30-11-26",date:"30 noiembrie 2026",current:true,
+      changes:[{title:"Prezență: antrenamente separate mai clare",description:"Tipul Mixt se numește Antrenament separat / mai multe grupe. Explicațiile arată cum se înregistrează al doilea antrenament al aceleiași grupe și diferențiază o prezență nouă de editarea uneia existente. Nu se modifică prezențele salvate."}],
+      bestArad:"De preluat: denumirile și explicațiile din ecranul Prezență."
+    },
+    {
+      version:"20-11-26",date:"20 noiembrie 2026",current:false,
       changes:[{title:"Renunțări la taxă, afișare compactă",description:"În același registru apare luna în română și Renunțare la taxă; motivul și istoricul se deschid prin Vezi motivul. Taxele deja zero pot fi consemnate explicit, cu sumă și motiv, fără o nouă scădere din sold și fără inventarea datei anulării inițiale."}],
       bestArad:"De preluat: afișarea compactă și consemnarea renunțărilor deja aplicate."
     },
