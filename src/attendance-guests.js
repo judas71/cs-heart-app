@@ -3,7 +3,7 @@
   const attendanceStatuses = ["prezent", "absent", "\u00eenvoit", "accidentat"];
   const trainingModes = [
     ["grupa", "Grupa"],
-    ["mixt", "Antrenament separat / mai multe grupe"],
+    ["mixt", "Al doilea antrenament"],
     ["individual", "Individual"]
   ];
 
@@ -854,7 +854,7 @@
                   singleCorrection
                     ? "Deschide alta prezenta salvata."
                     : mode === "grupa"
-                    ? "Alege altă grupă sau tipul Antrenament separat / mai multe grupe."
+                    ? "Alege altă grupă sau tipul Al doilea antrenament."
                     : mode === "mixt"
                       ? "Alege una sau mai multe grupe de mai sus. Poti adauga apoi si exceptii individuale."
                       : "Bifeaza sportivii si apasa Adauga selectatii."

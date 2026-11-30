@@ -2,7 +2,7 @@
   const releases = [
     {
       version:"30-11-26",date:"30 noiembrie 2026",current:true,
-      changes:[{title:"Prezență: antrenamente separate mai clare",description:"Tipul Mixt se numește Antrenament separat / mai multe grupe. Explicațiile arată cum se înregistrează al doilea antrenament al aceleiași grupe și diferențiază o prezență nouă de editarea uneia existente. Nu se modifică prezențele salvate."}],
+      changes:[{title:"Prezență: antrenamente separate mai clare",description:"Tipul Mixt se numește Al doilea antrenament. Explicațiile arată cum se înregistrează al doilea antrenament al aceleiași grupe și diferențiază o prezență nouă de editarea uneia existente. Nu se modifică prezențele salvate."}],
       bestArad:"De preluat: denumirile și explicațiile din ecranul Prezență."
     },
     {
