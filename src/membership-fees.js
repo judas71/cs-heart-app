@@ -38,6 +38,8 @@
   function isFeeDueForMonth(athlete, month) {
     const normalizedMonth = normalizeMonth(month);
     if (!normalizedMonth) return false;
+    const cutoff = normalizeMonth(athlete?.inactiveMonth);
+    if (athlete?.active === false && cutoff && normalizedMonth > cutoff) return false;
 
     const periods = getPeriods(athlete);
     if (!periods.length) return athlete?.active !== false;
@@ -141,6 +143,7 @@
       next.inactiveMonthSource = "status-change";
       next.inactiveMonthRecordedAt = changedAt;
     } else if (!wasActive && isActive) {
+      delete next.inactiveMonth;
       if (!periods.some((period) => !period.endMonth)) periods.push({ startMonth: changeMonth, endMonth: "" });
       next.reactivatedMonth = changeMonth;
     } else if (!isActive) {
@@ -154,7 +157,29 @@
     return next;
   }
 
+  function departureWaiver(athlete, fees, email, now) {
+    const month = normalizeMonth(athlete.inactiveMonth);
+    if (athlete.active !== false || !month) return null;
+    const ledger = window.CSHeartFeeLedger;
+    const row = ledger.getSettlement(fees, athlete, month).months.find(item => item.month === month);
+    if (!row || row.balance <= 0) return null;
+    const fee = fees.find(item => item.athleteId === athlete.id && item.month === month)
+      || { athleteId: athlete.id, month, amountPaid: 0, amountDue: row.amountDue };
+    return ledger.cancelOutstandingFee(fee, {
+      fallbackDue: row.amountDue, allocatedPaid: row.amountPaid,
+      canceledAt: now, canceledByEmail: email,
+      reason: "Trecere la inactiv – renunțare la restul taxei din luna plecării."
+    }).fee;
+  }
+
+  function inFeeList(athlete, month, archive) {
+    if (!athlete.joinMonth || athlete.joinMonth > month) return false;
+    return archive ? athlete.active === false : athlete.active !== false && isFeeDueForMonth(athlete, month);
+  }
+
   window.CSHeartMembershipFees = {
+    departureWaiver,
+    inFeeList,
     normalizeMonth,
     getPeriods,
     isFeeDueForMonth,

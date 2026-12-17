@@ -345,7 +345,7 @@ React.useEffect(() => {
       await finishRegistration(request, "", "rejected");
     }
 
-    function updateAthlete(id, athlete) {
+    function updateAthlete(id, athlete, departureChoice) {
       const changedAt = new Date().toISOString();
       setState((current) => {
         const previous = current.athletes.find((item) => item.id === id);
@@ -357,9 +357,7 @@ React.useEffect(() => {
             }
           : null;
 
-        return {
-          ...current,
-          athletes: current.athletes.map((item) =>
+        const athletes = current.athletes.map((item) =>
             item.id === id
               ? applyStatusChange(
                   item,
@@ -374,7 +372,15 @@ React.useEffect(() => {
                   changedAt
                 )
               : item
-          ),
+          );
+        const updated = athletes.find(item => item.id === id);
+        const waiver = previous && previous.active !== false && updated && departureChoice === "waive"
+          ? window.CSHeartMembershipFees.departureWaiver(updated, current.fees, user?.email, changedAt)
+          : null;
+        return {
+          ...current,
+          athletes,
+          fees: waiver ? upsertFee(current.fees, waiver) : current.fees,
           athleteRevisions: revision
             ? [revision, ...(current.athleteRevisions || [])].slice(0, 120)
             : current.athleteRevisions || []
@@ -416,9 +422,8 @@ React.useEffect(() => {
       await persistStateImmediately({...state,fees});
     }
 
-    function saveFee(fee) {
-      setState((current) => {
-        const existing = current.fees.find((item) => item.athleteId === fee.athleteId && item.month === fee.month);
+    function upsertFee(fees, fee) {
+        const existing = fees.find((item) => item.athleteId === fee.athleteId && item.month === fee.month);
         const normalized = {
           ...window.CSHeartOperatorReceipts.stampFee(fee, existing, user, new Date().toISOString()),
           id: existing?.id || createId("fee"),
@@ -426,11 +431,11 @@ React.useEffect(() => {
           updatedByEmail: user?.email || "necunoscut",
           updatedById: user?.uid || ""
         };
-        return {
-          ...current,
-          fees: existing ? current.fees.map((item) => (item.id === existing.id ? normalized : item)) : [normalized, ...current.fees]
-        };
-      });
+        return existing ? fees.map(item => item === existing ? normalized : item) : [normalized, ...fees];
+    }
+
+    function saveFee(fee) {
+      setState(current => ({ ...current, fees: upsertFee(current.fees, fee) }));
     }
 
     function saveOtherPayment(payment) {

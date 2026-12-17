@@ -2207,13 +2207,11 @@
     const [waiverCorrection, setWaiverCorrection] = React.useState(null);
     const [zeroWaiver, setZeroWaiver] = React.useState({amount:"",reason:"",error:""});
     const groups = getGroups(athletes);
-    const listedAthletes = athletes.filter((athlete) => {
-      if (!isFeeDueForMonth(athlete, month) && !fees.some((fee) => fee.athleteId === athlete.id && fee.month === month)) return false;
-      if (group !== "toate" && athlete.group !== group) return false;
-      if (!athlete.joinMonth) return false;
-
-      return athlete.joinMonth <= month;
-    });
+    const [archive, setArchive] = React.useState(false);
+    const listedAthletes = athletes.filter(athlete =>
+      (group === "toate" || athlete.group === group) &&
+      window.CSHeartMembershipFees.inFeeList(athlete, month, archive)
+    );
     const receiptSummary = window.CSHeartMonthlyFeeReceipts.collect({ athletes, fees, month, group });
     const monthlyFeePayments = receiptSummary.rows.map(row => row.payment);
     const monthlyCollected = receiptSummary.total;
@@ -2582,6 +2580,13 @@
             groups.map((item) => h("option", { key: item, value: item }, item))
           )
         ),
+        h(Field, { label: "Sportivi" },
+          h("select", { value: archive ? "archive" : "active", onChange: e => {
+            updateMonth(month);
+            setArchive(e.target.value === "archive");
+          } },
+            h("option", { value: "active" }, "Activi"),
+            h("option", { value: "archive" }, "Inactivi – arhivă"))),
         h("button", { className: "primary align-end", type: "button", onClick: () => setShowTaxPaymentForm((current) => !current) }, "PLATI")
       ),
       showTaxPaymentForm &&
@@ -2620,6 +2625,7 @@
       h(
         "aside",
         { className: "cs-monthly-fee-notice" },
+        h("p", null, "Lista și suma de încasat: " + (archive ? "doar sportivii inactivi." : "doar sportivii activi.")),
         h("p", null, "Încasările și împărțirea 60% / 40% se calculează după data plății, inclusiv restanțele achitate și plățile sportivilor inactivi. Selectează grupa pentru care calculezi împărțirea."),
         receiptSummary.undated.length > 0 && h("p", null, `${receiptSummary.undated.length} încasări fără dată nu pot fi repartizate într-o lună; verifică istoricul lor.`),
         h("details", null,

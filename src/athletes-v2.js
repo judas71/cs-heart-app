@@ -305,12 +305,15 @@
       setForm((current) => ({ ...current, [field]: value }));
     }
 
+    const leaving = initialValue && isActiveAthlete(initialValue) && !form.active;
+    const [departureChoice, setDepartureChoice] = React.useState("");
     function updateStatus(value) {
       const active = value === "active";
+      setDepartureChoice("");
       setForm((current) => ({
         ...current,
         active,
-        ...(!active && !current.inactiveMonth
+        ...(!active && (isActiveAthlete(initialValue || {}) || !current.inactiveMonth)
           ? { inactiveMonth: new Date().toISOString().slice(0, 7) }
           : {})
       }));
@@ -319,6 +322,7 @@
     function submit(event) {
       event.preventDefault();
       if (!form.firstName.trim() || !form.lastName.trim() || !form.group.trim()) return;
+      if (leaving && !departureChoice) return;
       onSave({
         ...form,
         firstName: normalizePersonName(form.firstName),
@@ -331,7 +335,7 @@
             ? (initialValue ? 200 : 250)
             : form.feeDue
         )
-      });
+      }, leaving ? departureChoice : "");
     }
 
     return h(
@@ -348,7 +352,13 @@
       h(Field, { label: "Valabilitate împuternicire (zi.lună.an)" }, h(RomanianDateInput, { value: form.authorizationValidUntil || "", onChange: (value) => update("authorizationValidUntil", value) })),
       h(Field, { label: "Anul nașterii" }, h("input", { type: "number", min: "1900", max: String(new Date().getFullYear()), step: "1", value: form.birthYear || "", onChange: (e) => update("birthYear", e.target.value), placeholder: "ex. 2012", inputMode: "numeric" })),
       h(Field, { label: "Status" }, h("select", { value: form.active ? "active" : "inactive", onChange: (e) => updateStatus(e.target.value) }, h("option", { value: "active" }, "Activ"), h("option", { value: "inactive" }, "Inactiv"))),
-      !form.active && h(Field, { label: "Inactiv începând cu luna" }, h("input", { type: "month", value: form.inactiveMonth || new Date().toISOString().slice(0, 7), min: form.joinMonth || undefined, onChange: (e) => update("inactiveMonth", e.target.value), required: true })),
+      !form.active && h(Field, { label: "Luna trecerii la inactiv" }, h("input", { type: "month", value: form.inactiveMonth || new Date().toISOString().slice(0, 7), min: form.joinMonth || undefined, onChange: (e) => { setDepartureChoice(""); update("inactiveMonth", e.target.value); }, required: true })),
+      leaving && h(Field, { label: "Taxa lunii plecării" },
+        h("select", { required: true, value: departureChoice, onChange: e => setDepartureChoice(e.target.value) },
+          h("option", { value: "" }, "Alege ce faci cu taxa…"),
+          h("option", { value: "keep" }, "Păstrez taxa"),
+          h("option", { value: "waive" }, "Renunț la suma neplătită din această lună"))),
+      leaving && h("p", null, "Încasările și restanțele vechi se păstrează. Din luna următoare nu se mai calculează taxe."),
       h(Field, { label: "Legitimație FRB" }, h("input", { value: form.frbLicense || "", onChange: (e) => update("frbLicense", e.target.value), placeholder: "ex. 5064219", inputMode: "numeric" })),
       h(Field, { label: "Observații" }, h("textarea", { value: form.notes || "", onChange: (e) => update("notes", e.target.value), rows: 3 })),
       h("div", { className: "form-actions" }, h("button", { className: "primary", type: "submit" }, "Salvează"), h("button", { type: "button", onClick: onCancel }, "Anulează"))
@@ -901,8 +911,8 @@
           key: editingId,
           formRef,
           initialValue: athletes.find((athlete) => athlete.id === editingId),
-          onSave: (updated) => {
-            onUpdate(editingId, updated);
+          onSave: (updated, choice) => {
+            onUpdate(editingId, updated, choice);
             setEditingId(null);
           },
           onCancel: () => setEditingId(null)

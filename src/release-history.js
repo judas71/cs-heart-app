@@ -1,7 +1,12 @@
 (function () {
   const releases = [
     {
-      version:"30-11-26",date:"30 noiembrie 2026",current:true,
+      version:"17-12-26",date:"17 decembrie 2026",current:true,
+      changes:[{title:"Taxe: inactivii au listă separată",description:"La trecerea la inactiv alegi dacă păstrezi taxa lunii plecării sau renunți la partea neplătită. Renunțarea se consemnează în istoric. Încasările și restanțele vechi se păstrează."}],
+      bestArad:"De preluat: alegerea taxei la dezactivare și filtrul Activi / Inactivi."
+    },
+    {
+      version:"30-11-26",date:"30 noiembrie 2026",current:false,
       changes:[{title:"Prezență: antrenamente separate mai clare",description:"Tipul Mixt se numește Al doilea antrenament. Explicațiile arată cum se înregistrează al doilea antrenament al aceleiași grupe și diferențiază o prezență nouă de editarea uneia existente. Nu se modifică prezențele salvate."}],
       bestArad:"De preluat: denumirile și explicațiile din ecranul Prezență."
     },

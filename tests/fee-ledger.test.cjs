@@ -9,6 +9,26 @@ const context = vm.createContext({ window: {}, Date, Math });
 vm.runInContext(fs.readFileSync(path.join(root, "src/membership-fees.js"), "utf8"), context);
 vm.runInContext(fs.readFileSync(path.join(root, "src/fee-ledger.js"), "utf8"), context);
 const ledger = context.window.CSHeartFeeLedger;
+test("archive separates a departure month and preserves older debt",()=>{
+  const m=context.window.CSHeartMembershipFees;
+  const a={id:"a",active:false,joinMonth:"2026-11",inactiveMonth:"2026-12",feeDue:250};
+  assert.equal(m.inFeeList(a,"2026-12",false),false);
+  assert.equal(m.inFeeList(a,"2026-12",true),true);
+  assert.equal(ledger.getSettlement([],a,"2027-01").outstanding,500);
+  const f=m.departureWaiver(a,[],"test");
+  assert.equal(f.feeAdjustments[0].amount,250);
+  assert.equal(ledger.getSettlement([f],a,"2027-01").outstanding,250);
+  assert.equal(m.departureWaiver(a,[f],"test"),null);
+});
+test("waive only the unpaid portion after FIFO and retain receipt",()=>{
+  const a={id:"a",active:false,joinMonth:"2026-11",inactiveMonth:"2026-12",feeDue:200};
+  const fee={athleteId:"a",month:"2026-12",amountDue:200,amountPaid:250,payments:[{id:"p",amount:250,date:"2026-12-10"}]};
+  const f=context.window.CSHeartMembershipFees.departureWaiver(a,[fee],"test");
+  assert.equal(f.amountDue,50);
+  assert.equal(f.payments,fee.payments);
+  assert.equal(f.feeAdjustments[0].amount,150);
+  assert.equal(ledger.getSettlement([f],a,"2027-01").outstanding,0);
+});
 test("recording an already applied waiver never reduces the balance or changes receipts",()=>{
   const fee={id:"f",athleteId:"a",month:"2026-10",amountDue:0,amountPaid:200,payments:[{id:"p",amount:200,date:"2026-10-07",confirmationCount:1}]};
   const original=JSON.stringify(fee);

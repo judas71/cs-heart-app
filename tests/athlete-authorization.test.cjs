@@ -37,8 +37,11 @@ test("Romanian date input displays day first and validates without corrupting sa
 test("authorization date can be added, edited, cleared and saved without changing existing fields", () => {
   let state;
   let saved;
+  let choice = "", savedChoice;
   const context = {
+    isActiveAthlete: a => a.active !== false,
     React: { useState: init => {
+      if (typeof init === "string") return [choice, value => { choice = value; }];
       if (state === undefined) state = init();
       return [state, update => { state = update(state); }];
     } },
@@ -53,7 +56,7 @@ test("authorization date can be added, edited, cleared and saved without changin
   const initialValue = { id: "test", firstName: "ANA", lastName: "TEST", group: "ALINA",
     active: true, feeDue: 250, notes: "keep", medicalVisaTo: "2027-01-01" };
   const before = JSON.stringify(initialValue);
-  const render = () => context.AthleteFormV2({ initialValue, onSave: a => { saved = a; } });
+  const render = () => context.AthleteFormV2({ initialValue, onSave: (a, decision) => { saved = a; savedChoice = decision; } });
   for (const value of ["2027-10-02", "2028-04-15", ""]) {
     const form = render();
     const field = form.children.find(n => n?.props?.label === "Valabilitate împuternicire (zi.lună.an)");
@@ -70,6 +73,19 @@ test("authorization date can be added, edited, cleared and saved without changin
   state = { ...saved, authorizationValidUntil: "2028-04-15" };
   const reopened = render().children.find(n => n?.props?.label === "Valabilitate împuternicire (zi.lună.an)");
   assert.equal(reopened.children[0].props.value, "2028-04-15");
+  const select = (label,value) => render().children.find(n=>n?.props?.label===label).children[0].props.onChange({target:{value}});
+  select("Status","inactive");
+  saved = null;
+  render().props.onSubmit({preventDefault(){}});
+  assert.equal(saved,null);
+  for (const decision of ["keep","waive"]) {
+    select("Taxa lunii plecării",decision);
+    render().props.onSubmit({preventDefault(){}});
+    assert.equal(savedChoice,decision);
+    assert.equal(saved.active,false);
+    assert.equal(saved.feeDue,250);
+    assert.equal(saved.authorizationValidUntil,"2028-04-15");
+  }
   assert.equal(JSON.stringify(initialValue), before);
 });
 
