@@ -2,7 +2,7 @@
   const releases = [
     {
       version:"19-12-26",date:"19 decembrie 2026",current:true,
-      changes:[{title:"Prezență: confirmare pe server și recuperare",description:"La salvare se păstrează o copie temporară pe dispozitiv. Listele diferite se salvează independent. Pentru aceeași listă, modificările concurente sunt oprite pentru verificare. Istoricul indică ultima salvare pentru listele noi sau corectate."}],
+      changes:[{title:"Prezență: confirmare pe server și recuperare",description:"La salvare se păstrează o copie temporară pe dispozitiv. Listele diferite se salvează independent. Pentru aceeași listă, modificările concurente sunt oprite pentru verificare. Istoricul indică ultima salvare pentru listele noi sau corectate."}, {title:"Rapoarte: Prezență 100%",description:"Filtru pe lună și grupă pentru sportivii prezenți la toate antrenamentele înregistrate pentru ei."}],
       bestArad:"De preluat: salvarea independentă a prezenței și recuperarea pe telefon."
     },
     {

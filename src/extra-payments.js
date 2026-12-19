@@ -4798,14 +4798,17 @@
     ).sort(compareAthletesByName);
     const rows = athletesInFilter.map((athlete) => {
       const entries = trainings
-        .filter((training) => training.attendance?.[athlete.id] && training.date.startsWith(month))
+        .filter((training) => training.type !== "no-training" && training.attendance?.[athlete.id] && training.date.startsWith(month))
         .sort((first, second) => first.date.localeCompare(second.date));
       const present = entries.filter((training) => training.attendance[athlete.id] === "prezent").length;
       const daysOff = trainings.filter((training) => training.date?.startsWith(month) && window.CSHeartNoTraining?.affected(training, athlete));
       return { athlete, total: entries.length, present, entries, daysOff };
     });
     const normalizedQuery = query.trim().toLocaleLowerCase("ro");
-    const visibleRows = (mode === "sub50" ? rows.filter((row) => row.total > 0 && row.present / row.total < 0.5) : rows)
+    const perfect = mode === "perfect";
+    const visibleRows = rows
+      .filter(row => perfect ? row.total > 0 && row.present === row.total
+        : mode !== "sub50" || (row.total > 0 && row.present / row.total < 0.5))
       .filter((row) => !normalizedQuery || athleteName(row.athlete).toLocaleLowerCase("ro").includes(normalizedQuery));
     const athletesWithAttendance = rows.filter((row) => row.total > 0).length;
     const lowAttendance = rows.filter((row) => row.total > 0 && row.present / row.total < 0.5).length;
@@ -4837,12 +4840,13 @@
             "select",
             { value: mode, onChange: (event) => setMode(event.target.value) },
             h("option", { value: "peSportiv" }, "Prezente pe sportiv"),
+            h("option", { value: "perfect" }, "🏆 Prezență 100%"),
             h("option", { value: "sub50" }, "Prezenta sub 50%")
           )
         ),
         h(Field, { label: "Cauta sportiv" }, h("input", { type: "search", value: query, onChange: (event) => setQuery(event.target.value), placeholder: "Scrie numele..." }))
       ),
-      h(
+      perfect ? h("p", null, "Se numără doar antrenamentele cu marcaj pentru fiecare sportiv. Zilele fără listă nu se numără.") : h(
         "div",
         { className: "cs-report-summary" },
         h(SummaryCard, { label: "Sportivi cu prezenta", value: athletesWithAttendance, hint: `${totalEntries} zile marcate`, tone: "tone-green" }),
@@ -4853,9 +4857,10 @@
       h(
         DetailSection,
         {
-          title: mode === "sub50" ? "Sportivi cu prezenta sub 50%" : "Prezente pe sportiv",
-          meta: `${visibleRows.length} sportivi`,
-          open: mode === "sub50"
+          key: mode,
+          title: perfect ? "🏆 Prezență 100%" : mode === "sub50" ? "Sportivi cu prezenta sub 50%" : "Prezente pe sportiv",
+          meta: visibleRows.length === 1 ? "1 sportiv" : `${visibleRows.length} sportivi`,
+          open: perfect || mode === "sub50"
         },
         visibleRows.length
           ? h(
