@@ -1,5 +1,7 @@
   import { EquipmentApp } from "./equipment-store.js?v=20260928e";
   import "./safe-state.js?v=20261007a";
+  import "./attendance-sync.js?v=20261219a";
+  const attendanceSync = window.CSHeartAttendanceSync;
   const safeState = window.CSHeartSafeState;
   const h = React.createElement;
   const { AttendanceView, FeesView, ReportsView, OtherPaymentsView } = window.CSHeartComponents;
@@ -82,6 +84,12 @@
    const [saveStatus, setSaveStatus] = React.useState('loading');
    const [saveError, setSaveError] = React.useState('');
    const [retry, setRetry] = React.useState(0);
+   const [pendingLists, setPendingLists] = React.useState([]);
+   const [attendanceMessage, setAttendanceMessage] = React.useState(null);
+   const [attendanceKey, setAttendanceKey] = React.useState(0);
+   React.useEffect(()=>{
+     if (attendanceMessage?.ok && attendanceDirty) setAttendanceMessage(null);
+   },[attendanceDirty,attendanceMessage]);
    const dirty = loadedRef.current && !safeState.equal(safeState.payload(state), safeState.payload(serverRef.current));
    const blocked = !loadedRef.current || dirty || saveStatus === 'saving' || saveStatus === 'error';
 
@@ -127,6 +135,8 @@
 
       if (!currentUser) {
         loadedRef.current = false;
+        setPendingLists([]);
+        setAttendanceMessage(null);
       }
     });
   }, []);
@@ -156,6 +166,13 @@
         const migratedState = identityMigration.state;
 
         serverRef.current = data;
+        setPendingLists(attendanceSync.pending(user.uid).filter(op=>{
+          if (!op.remove && data.trainings?.some(t=>t.saveToken===op.token)) {
+            attendanceSync.clear(op);
+            return false;
+          }
+          return true;
+        }));
         loadedRef.current = true;
         setState(migratedState);
         setSaveStatus('saved');
@@ -403,16 +420,66 @@ React.useEffect(() => {
       }));
     }
 
-    function saveTraining(training) {
-      setState((current) => {
-        const id = training.id || createId("tr");
-        const nextTraining = { ...training, id };
-        const exists = current.trainings.some((item) => item.id === id);
-        return {
-          ...current,
-          trainings: exists ? current.trainings.map((item) => (item.id === id ? nextTraining : item)) : [nextTraining, ...current.trainings]
-        };
-      });
+    function forgetList(op) {
+      attendanceSync.clear(op);
+      setPendingLists(items=>items.filter(item=>item.token!==op.token));
+    }
+
+    async function sendList(op, recovering=false) {
+      if (blocked || savingRef.current || user.uid!==op.uid) return false;
+      savingRef.current=true;
+      const local=attendanceSync.store(op);
+      const label=op.record.date.split("-").reverse().join(".")+" · "+(op.record.groups?.join(" + ") || op.record.group);
+      setSaveStatus("saving");
+      setAttendanceMessage({text:label+" — Se salvează… Nu închide pagina."});
+      try {
+        const saved=await runTransaction(db, async tx=>{
+          const ref=doc(db,"app","state");
+          const snapshot=await tx.get(ref);
+          const remote=snapshot.data();
+          let next;
+          try { next=attendanceSync.prepare(remote,op); }
+          catch(error) {
+            if (error.code==="attendance-conflict" && remote?.trainings) error.latest=remote;
+            throw error;
+          }
+          if(next!==remote) tx.update(ref,{trainings:next.trainings,syncRevision:next.syncRevision});
+          return next;
+        });
+        if (auth.currentUser?.uid!==op.uid) return false;
+        serverRef.current=saved;
+        setState(safeState.payload(saved));
+        safeState.cache(saveState,saved);
+        forgetList(op);
+        if (recovering) setAttendanceKey(n=>n+1);
+        setAttendanceDirty(false);
+        setAttendanceMessage({ok:true,text:label+(op.remove?" — Ștergere confirmată pe server.":" — Salvare confirmată pe server.")});
+        return true;
+      } catch(error) {
+        if (auth.currentUser?.uid!==op.uid) return false;
+        const conflict=error.code==="attendance-conflict";
+        if (error.latest) {
+          serverRef.current=error.latest;
+          setState(safeState.payload(error.latest));
+          safeState.cache(saveState,error.latest);
+          setAttendanceKey(n=>n+1);
+        }
+        setPendingLists(items=>[op,...items.filter(item=>item.token!==op.token)]);
+        setAttendanceMessage({error:true,text:label+" — "+(conflict?error.message:"Salvarea nu a fost confirmată. Verifică internetul și reîncearcă.")+
+          (local?" Copia este pe acest dispozitiv.":" Nu există copie pe telefon. Nu închide pagina!")});
+        window.scrollTo(0,0);
+        return false;
+      } finally {
+        savingRef.current=false;
+        setSaveStatus("saved");
+      }
+    }
+
+    function saveTraining(training,remove=false) {
+      const record={...training,id:training.id || createId("tr")};
+      const before=state.trainings.find(t=>t.id===record.id)||null;
+      const known=state.trainings.filter(t=>t.date===record.date).map(t=>t.id);
+      return sendList({record,before,known,remove,uid:user.uid,email:user.email||"",token:createId("attendance")});
     }
 
     async function correctFeeWaiver(athleteId, adjustmentId, fromMonth, toMonth, reason) {
@@ -496,19 +563,8 @@ React.useEffect(() => {
         taxPayments: (current.taxPayments || []).filter((payment) => payment.id !== id)
       }));
     }
-    function deleteTraining(trainingToDelete) {
-      setState((current) => ({
-        ...current,
-        trainings: current.trainings.filter((training) => {
-          if (trainingToDelete.id) return training.id !== trainingToDelete.id;
-
-          return !(
-            training.date === trainingToDelete.date &&
-            training.group === trainingToDelete.group &&
-            (training.type || "grupa") === (trainingToDelete.type || "grupa")
-          );
-        })
-      }));
+    function deleteTraining(training) {
+      return saveTraining(training,true);
     }
     function saveOtherAction(action) {
       setState((current) => {
@@ -578,6 +634,7 @@ React.useEffect(() => {
       if (!confirmLeaveAttendance()) return;
       setAttendanceDirty(false);
       setEquipmentDirty(false);
+      if (!pendingLists.length) setAttendanceMessage(null);
       setActiveView(nextView);
     }
 
@@ -612,8 +669,35 @@ React.useEffect(() => {
     return h(
       "main",
       { className: "app-shell" },
+      attendanceMessage && h("div",{role:attendanceMessage.error?"alert":"status",style:{
+        position:"sticky",top:0,zIndex:50,padding:12,fontWeight:700,color:"#102642",
+        background:attendanceMessage.error?"#ffd9d9":attendanceMessage.ok?"#d5fbe3":"#fff0ad"
+      }},attendanceMessage.text,
+        attendanceMessage.ok && h("button",{type:"button",onClick:()=>setAttendanceMessage(null)},"Închide")),
+      loadedRef.current && pendingLists.map(op=>h("section",{key:op.token,className:"panel stack",role:"alert"},
+        h("strong",null,(op.remove?"Ștergere":"Prezență")+" neconfirmată · "+op.record.date.split("-").reverse().join(".")+" · "+(op.record.groups?.join(" + ")||op.record.group)),
+        h("details",null,h("summary",null,"Verifică lista de pe telefon"),
+          op.record.reason,
+          Object.entries(op.record.attendance||{}).map(([id,status])=>{
+            const a=state.athletes.find(a=>a.id===id);
+            return h("div",{key:id},(a?a.lastName+" "+a.firstName:"Sportiv arhivat")+" — "+status);
+          })),
+        h("div",{className:"row-actions"},
+          h("details",null,h("summary",null,"Listele salvate pentru această zi"),
+            state.trainings.filter(t=>t.date===op.record.date).map(t=>h("div",{key:t.id},
+              h("strong",null,t.groups?.join(" + ")||t.group," · ",t.type==="no-training"?"Fără antrenament":window.CSHeartOperatorReceipts.operatorLabel(t.savedByEmail)),
+              Object.entries(t.attendance||{}).map(([id,status])=>{
+                const a=state.athletes.find(a=>a.id===id);
+                return h("div",{key:id},(a?a.lastName+" "+a.firstName:"Sportiv arhivat")+" — "+status);
+              }))),
+            !state.trainings.some(t=>t.date===op.record.date) && "Nicio listă în ultima sincronizare."),
+          h("button",{disabled:blocked,type:"button",className:"primary",onClick:()=>sendList(op,true)},op.remove?"Reîncearcă ștergerea":"Reîncearcă salvarea"),
+          h("button",{disabled:blocked,type:"button",onClick:()=>{
+            if (!confirm("Renunți la această copie locală? Modificările neconfirmate se pierd. Lista de pe server nu se schimbă.")) return;
+            forgetList(op); setAttendanceMessage(null); setAttendanceKey(n=>n+1);
+          }},"Renunță la copia locală")))),
       h('div', { role: saveStatus === 'error' ? 'alert' : 'status', style: { padding: '12px', background: saveStatus === 'error' ? '#fff0f0' : '#eef6fa', marginBottom: '12px' } },
-        saveError || (blocked ? 'Se salvează / se verifică datele pe server. Așteaptă înainte de confirmare.' : 'Salvat pe server'),
+        saveError || (blocked ? 'Se salvează / se verifică datele pe server. Așteaptă înainte de confirmare.' : pendingLists.length ? "Ai liste neconfirmate. Verifică mesajul de mai sus." : 'Salvat pe server'),
         saveStatus === 'error' && loadedRef.current && h('button', { onClick: () => setRetry(value => value + 1) }, 'Reîncearcă salvarea'),
         saveStatus === 'error' && loadedRef.current && h('button', { onClick: () => {
           const url = URL.createObjectURL(new Blob([JSON.stringify({ app: 'CS HEART', reason: 'Modificări nesalvate — de verificat, nu restaura automat', data: state }, null, 2)], { type: 'application/json' }));
@@ -634,7 +718,8 @@ React.useEffect(() => {
       ),
       activeView === "sportivi" && h(AthletesView, { athletes: state.athletes, trainings: state.trainings, fees: state.fees, otherPayments: state.otherPayments || [], taxPayments: state.taxPayments || [], registrationRequests, onAdd: addAthlete, onUpdate: updateAthlete, onDelete: deleteAthlete, onNavigate: changeView }),
       activeView === "inscrieri" && h(window.RegistrationsAdminView, { requests: registrationRequests, athletes: state.athletes, loading: registrationsLoading, error: registrationsError, onCreate: createAthleteFromRegistration, onLink: linkRegistrationToAthlete, onReject: rejectRegistration, onDelete: deleteRegistrationRequest }),
-      activeView === "prezenta" && h(AttendanceView, { athletes: state.athletes, trainings: state.trainings, onSaveTraining: saveTraining, onDeleteTraining: deleteTraining, onDirtyChange: setAttendanceDirty }),
+      activeView === "prezenta" && h("fieldset",{disabled:pendingLists.length>0,style:{border:0,padding:0,margin:0,minWidth:0}},
+        h(AttendanceView, { key:attendanceKey, athletes: state.athletes, trainings: state.trainings, onSaveTraining: saveTraining, onDeleteTraining: deleteTraining, onDirtyChange: setAttendanceDirty })),
       activeView === "taxe" && h(FeesView, { athletes: state.athletes, fees: state.fees, taxPayments: state.taxPayments || [], operatorEmail: user?.email || "", onSaveFee: saveFee, onCorrectFeeWaiver: correctFeeWaiver, onSaveTaxPayment: saveTaxPayment, onDeleteTaxPayment: deleteTaxPayment }),
       activeView === "alteIncasari" && h(OtherPaymentsView, { athletes: state.athletes, otherPayments: state.otherPayments || [], otherActions: state.otherActions || [], onSavePayment: saveOtherPayment, onDeletePayment: deleteOtherPayment, onSaveAction: saveOtherAction, onDeleteAction: deleteOtherAction }),
       activeView === "rapoarte" && h(ReportsView, { athletes: state.athletes, trainings: state.trainings, fees: state.fees, otherPayments: state.otherPayments || [], otherActions: state.otherActions || [], taxPayments: state.taxPayments || [] }),

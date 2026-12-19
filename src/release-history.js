@@ -1,7 +1,12 @@
 (function () {
   const releases = [
     {
-      version:"17-12-26",date:"17 decembrie 2026",current:true,
+      version:"19-12-26",date:"19 decembrie 2026",current:true,
+      changes:[{title:"Prezență: confirmare pe server și recuperare",description:"La salvare se păstrează o copie temporară pe dispozitiv. Listele diferite se salvează independent. Pentru aceeași listă, modificările concurente sunt oprite pentru verificare. Istoricul indică ultima salvare pentru listele noi sau corectate."}],
+      bestArad:"De preluat: salvarea independentă a prezenței și recuperarea pe telefon."
+    },
+    {
+      version:"17-12-26",date:"17 decembrie 2026",current:false,
       changes:[{title:"Taxe: inactivii au listă separată",description:"La trecerea la inactiv alegi dacă păstrezi taxa lunii plecării sau renunți la partea neplătită. Renunțarea se consemnează în istoric. Încasările și restanțele vechi se păstrează."}],
       bestArad:"De preluat: alegerea taxei la dezactivare și filtrul Activi / Inactivi."
     },

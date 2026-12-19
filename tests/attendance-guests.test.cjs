@@ -59,6 +59,22 @@ test('saving group guests preserves group identity and reopening updates the sam
   assert.equal(other.attendance.c, 'prezent');
 });
 
+test('no success message before acknowledgement or after failure',async()=>{
+  for (const result of [false,true]) {
+    const ui=harness();
+    let finish;
+    ui.props.onSaveTraining=()=>new Promise(resolve=>{finish=resolve});
+    ui.render();
+    ui.click('prezent');
+    ui.click('Salveaza prezenta (1/1)');
+    assert.doesNotMatch(ui.text(),/confirmată pe server/);
+    finish(result);
+    await new Promise(resolve=>setImmediate(resolve));
+    ui.render();
+    assert.equal(ui.dirty(),!result);
+  }
+});
+
 test('legacy group-with-guests records still open as their original mixed session', () => {
   const ui = harness(); const legacy = { id: 'legacy', date: '2026-11-07', type: 'grupa', group: 'A', attendance: { a: 'prezent', b: 'absent' } };
   assert.equal(ui.window.helpers.findTraining([legacy], legacy.date, 'mixt', '', ui.props.athletes, legacy.id), legacy);

@@ -165,7 +165,7 @@
 
   function AttendanceView({ athletes, trainings, onSaveTraining, onDeleteTraining, onDirtyChange = () => {} }) {
     const groups = getGroups(athletes);
-    const [date, setDate] = React.useState(new Date().toISOString().slice(0, 10));
+    const [date, setDate] = React.useState(new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/Bucharest"}));
     const [mode, setMode] = React.useState("grupa");
     const [group, setGroup] = React.useState(groups[0] || "");
     const [screen, setScreen] = React.useState("marcare");
@@ -219,7 +219,7 @@
         if (byDate !== 0) return byDate;
         return String(first.group || "").localeCompare(String(second.group || ""), "ro");
       });
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/Bucharest"});
     const todayRows = historyRows.filter((training) => training.date === today && training.type !== "no-training");
     const historyMonths = historyRows.reduce((months, training) => {
       const monthKey = String(training.date || "").slice(0, 7) || "fara-data";
@@ -346,8 +346,11 @@
       setSavedNotice(false);
     }
 
-    function saveTraining() {
+    async function saveTraining() {
       if (!shownAthletes.length || unmarkedCount > 0) return;
+      if (!date) return alert("Alege data antrenamentului.");
+      const localDay=new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/Bucharest"});
+      if (date!==localDay && !confirm("Salvezi prezența pentru "+formatDate(date)+"? Aceasta nu este data de azi.")) return;
 
       const cleanedAttendance = Object.fromEntries(
         Object.entries(attendance).filter(([, status]) => attendanceStatuses.includes(status))
@@ -358,7 +361,10 @@
         date,
         group: mode === "individual" ? "Individual" : mode === "mixt" ? "Mixt" : group,
         type: trainingRecordType(mode),
-        attendance: cleanedAttendance
+        attendance: {
+          ...Object.fromEntries(Object.entries(selectedTraining?.attendance||{}).filter(([id])=>!activeAthletes.some(a=>a.id===id))),
+          ...cleanedAttendance
+        }
       };
 
       if (mode === "mixt") {
@@ -372,7 +378,8 @@
         alert("Există un marcaj fără antrenament pentru această zi și aceste grupe. Verifică istoricul și elimină marcajul dacă antrenamentul s-a ținut.");
         return;
       }
-      onSaveTraining(nextTraining);
+      setSavedNotice(false);
+      if (!await onSaveTraining(nextTraining)) return;
       setAttendance(cleanedAttendance);
       setBaselineAttendance(cleanedAttendance);
       setBaselineMixedGroups([...selectedMixedGroups]);
@@ -380,7 +387,7 @@
       setSavedNotice(true);
     }
 
-    function saveSingleCorrection() {
+    async function saveSingleCorrection() {
       if (!selectedTraining || !correctionAthleteId) return;
 
       const status = attendance[correctionAthleteId];
@@ -392,7 +399,8 @@
       };
       const nextTraining = { ...selectedTraining, attendance: nextAttendance };
 
-      onSaveTraining(nextTraining);
+      setSavedNotice(false);
+      if (!await onSaveTraining(nextTraining)) return;
       setAttendance(nextAttendance);
       setBaselineAttendance(nextAttendance);
       setSavedNotice(true);
@@ -518,12 +526,12 @@
       window.setTimeout(() => document.querySelector(".attendance-v2")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
     }
 
-    function deleteHistory(training) {
+    async function deleteHistory(training) {
       if (!onDeleteTraining) return;
 
       const ok = confirm("Stergi aceasta prezenta/antrenament?");
       if (!ok) return;
-      onDeleteTraining(training);
+      if (!await onDeleteTraining(training)) return;
       if (training.id && training.id === editingTrainingId) {
         setEditingTrainingId("");
       }
@@ -577,7 +585,7 @@
         )
       ),
       h("button", { type: "button", onClick: () => { if (confirmDiscardDraft()) setNoTrainingOpen(true); } }, "Nu s-a ținut antrenamentul"),
-      noTrainingOpen && h(window.CSHeartNoTraining.Form, { athletes, trainings, date, onSave: (record) => { onSaveTraining(record); setScreen("istoric"); setOpenHistoryMonth(record.date.slice(0, 7)); }, onClose: () => setNoTrainingOpen(false) }),
+      noTrainingOpen && h(window.CSHeartNoTraining.Form, { athletes, trainings, date, onSave: async (record) => { if(await onSaveTraining(record)){ setScreen("istoric"); setOpenHistoryMonth(record.date.slice(0, 7)); } }, onClose: () => setNoTrainingOpen(false) }),
       screen === "marcare" && !noTrainingOpen &&
         h(
           React.Fragment,
@@ -867,7 +875,7 @@
                   "div",
                   null,
                   savedNotice
-                    ? h("strong", { className: "attendance-v2-saved" }, "Corectarea a fost salvata.")
+                    ? h("strong", { className: "attendance-v2-saved" }, "Corectare confirmată pe server.")
                     : h("strong", null, "Se va modifica numai sportivul ales."),
                   h("small", null, "Toate celelalte statusuri din acest antrenament raman exact cum sunt.")
                 ),
@@ -889,7 +897,7 @@
               "div",
               null,
               savedNotice
-                ? h("strong", { className: "attendance-v2-saved" }, "Prezenta a fost salvata.")
+                ? h("strong", { className: "attendance-v2-saved" }, "Prezență confirmată pe server.")
                 : !shownAthletes.length
                   ? h("strong", null, mode === "mixt" ? "Alege cel putin o grupa pentru acest antrenament." : "Alege cel putin un sportiv.")
                 : h(
@@ -955,7 +963,8 @@
                           h(
                             "header",
                             null,
-                            h("div", null, h("strong", null, formatDate(training.date)), h("small", null, label)),
+                            h("div", null, h("strong", null, formatDate(training.date)), h("small", null, label),
+                              training.savedAt && h("small",null,"Ultima salvare: ",window.CSHeartOperatorReceipts.operatorLabel(training.savedByEmail)," · ",new Date(training.savedAt).toLocaleString("ro-RO",{timeZone:"Europe/Bucharest"}))),
                             h(
                               "div",
                               { className: "row-actions" },
